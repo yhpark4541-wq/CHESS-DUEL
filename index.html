@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CHESS-DUEL</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1020;color:#edf1ff;font-family:Arial,'Malgun Gothic',sans-serif;min-height:100vh}
+button,input{font:inherit}
+button{cursor:pointer;border:0;border-radius:9px;padding:12px 17px;background:#5267e8;color:white;font-weight:700;transition:.15s}
+button:hover{filter:brightness(1.15)}
+button:disabled{opacity:.4;cursor:not-allowed}
+input{background:#111a30;border:1px solid #293858;color:white;padding:13px;border-radius:9px;outline:none;width:100%}
+input:focus{border-color:#7186ff}
+.app{max-width:1100px;margin:auto;padding:24px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:30px}
+.logo{font-size:25px;font-weight:900;letter-spacing:2px}
+.logo span{color:#7186ff}
+.pill{background:#17233c;color:#91a5ff;border:1px solid #293858;border-radius:30px;padding:7px 12px;font-size:12px}
+.panel{background:#111a2d;border:1px solid #263653;border-radius:16px;padding:23px}
+h2{margin:0 0 18px;font-size:20px}
+h3{font-size:15px;color:#b7c5e8;margin:0 0 12px}
+.muted{color:#8998b7;font-size:13px;line-height:1.6}
+.hidden{display:none!important}
+#home{max-width:520px;margin:50px auto}
+#home .logo{font-size:35px;text-align:center;margin-bottom:8px}
+.subtitle{text-align:center;color:#8796b5;margin-bottom:35px}
+.field{margin:16px 0}
+.field label{display:block;font-size:13px;color:#aab8d6;margin-bottom:8px}
+.actions{display:grid;gap:11px}
+.actions button{width:100%;padding:15px}
+.secondary{background:#202e4b}
+.danger{background:#a33c57}
+.ghost{background:#1a2740;color:#c5d0ec}
+#game{display:grid;grid-template-columns:minmax(300px,1fr) 310px;gap:20px;align-items:start}
+.board-area{min-width:0}
+.game-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.playerbar{display:flex;align-items:center;justify-content:space-between;background:#131f36;padding:12px 15px;border-radius:10px;margin:9px 0}
+.playerbar.active{outline:2px solid #7186ff}
+.player-name{font-weight:700}
+.turn-label{font-size:12px;color:#a6b6d8}
+.board{width:100%;max-width:620px;aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);border:5px solid #263653;border-radius:5px;overflow:hidden;margin:auto;box-shadow:0 12px 40px #0005}
+.square{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1;cursor:pointer;user-select:none;touch-action:manipulation}
+.light{background:#dce2e8}
+.dark{background:#71869d}
+.square.selected{background:#e9d15d!important}
+.square.lastmove{box-shadow:inset 0 0 0 4px #f4d66b}
+.square.target:after{content:"";position:absolute;width:25%;height:25%;border-radius:50%;background:#172b4c66;pointer-events:none}
+.square.capture:after{content:"";position:absolute;inset:3px;border:5px solid #b84452;border-radius:50%;background:transparent;pointer-events:none}
+.piece{font-size:clamp(26px,6vw,54px);line-height:1;z-index:1;filter:drop-shadow(0 1px 1px #0005);cursor:grab;user-select:none;-webkit-user-drag:element}
+.piece:active{cursor:grabbing}
+.white-piece{color:#fff;text-shadow:0 1px 3px #26344d,1px 1px 2px #26344d}
+.black-piece{color:#172033;text-shadow:0 1px 1px #fff5}
+.board-footer{display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:10px}
+.side{display:flex;flex-direction:column;gap:15px}
+.chat-box{height:260px;overflow:auto;background:#0b1427;border:1px solid #253653;border-radius:10px;padding:10px}
+.chat-msg{margin:8px 0;font-size:13px;overflow-wrap:anywhere}
+.chat-msg b{color:#91a5ff}
+.chat-time{font-size:10px;color:#647594;margin-left:5px}
+.chat-form{display:flex;gap:7px;margin-top:9px}
+.chat-form input{min-width:0}
+.chat-form button{padding:10px 13px}
+.history{max-height:170px;overflow:auto;color:#aab8d6;font-size:12px;line-height:1.8;white-space:pre-wrap}
+.status{padding:11px;background:#172540;border-radius:9px;color:#b9c8ed;font-size:13px;line-height:1.5}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#263653;color:white;padding:12px 20px;border-radius:10px;z-index:20;box-shadow:0 5px 25px #0007;font-size:13px}
+.record{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #263653;font-size:13px;gap:10px}
+@media(max-width:780px){
+.app{padding:14px}
+#game{grid-template-columns:1fr}
+#home{margin:25px auto}
+.side{display:grid;grid-template-columns:1fr}
+.board{border-width:3px}
+.piece{font-size:clamp(25px,10vw,48px)}
+}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+<div class="logo">CHESS<span>-</span>DUEL</div>
+<div class="pill" id="connection">연결 확인 중</div>
+</header>
+
+<section id="home" class="panel">
+<div class="logo">CHESS<span>-</span>DUEL</div>
+<div class="subtitle">ONLINE CHESS BATTLE</div>
+<div class="field">
+<label>닉네임</label>
+<input id="nickname" maxlength="16" placeholder="닉네임을 입력해">
+</div>
+<div class="actions">
+<button onclick="quickMatch()">⚔ 퀵매치</button>
+<button class="secondary" onclick="createRoom()">＋ 비공개 방 만들기</button>
+</div>
+<div class="field">
+<label>방 코드로 참가</label>
+<div style="display:flex;gap:8px">
+<input id="roomCode" maxlength="6" placeholder="6자리 코드" style="text-transform:uppercase">
+<button onclick="joinRoom()">참가</button>
+</div>
+</div>
+<div class="status" id="homeStatus">닉네임을 입력하고 대국을 시작해.</div>
+<div style="margin-top:20px">
+<h3>내 대국 기록</h3>
+<div id="records" class="history">아직 기록이 없어.</div>
+</div>
+</section>
+
+<section id="game" class="hidden">
+<div class="board-area">
+<div class="game-top">
+<div>
+<div style="font-size:19px;font-weight:800">ONLINE MATCH</div>
+<div class="muted" id="roomLabel">방 코드: -</div>
+</div>
+<button class="ghost" onclick="copyRoomCode()">코드 복사</button>
+</div>
+<div class="playerbar" id="blackBar">
+<div><div class="player-name" id="blackName">상대</div><div class="turn-label">BLACK</div></div>
+<div class="turn-label" id="blackTurn"></div>
+</div>
+<div class="board" id="board"></div>
+<div class="playerbar" id="whiteBar">
+<div><div class="player-name" id="whiteName">나</div><div class="turn-label">WHITE</div></div>
+<div class="turn-label" id="whiteTurn"></div>
+</div>
+<div class="board-footer">
+<div class="muted" id="gameStatus">상대방을 기다리는 중</div>
+<button class="danger" onclick="leaveRoom()">나가기</button>
+</div>
+</div>
+
+<div class="side">
+<div class="panel">
+<h2>대국 정보</h2>
+<div class="status" id="turnStatus">대국 준비 중</div>
+<div style="margin-top:15px">
+<h3>기보</h3>
+<div class="history" id="moveHistory">아직 수가 없어.</div>
+</div>
+</div>
+<div class="panel">
+<h2>실시간 채팅</h2>
+<div class="chat-box" id="chatMessages"></div>
+<form class="chat-form" onsubmit="sendMessage(event)">
+<input id="chatInput" maxlength="500" placeholder="메시지 입력..." autocomplete="off">
+<button type="submit">전송</button>
+</form>
+</div>
+</div>
+</section>
+</div>
+<div id="toast" class="toast hidden"></div>
+
+<script>
+const SUPABASE_URL="https://qdrqghajqkicurbwpdtu.supabase.co";
+const SUPABASE_KEY="sb_publishable_Vey9k4hnqlCK_57UyYpsgw_QsIdDrzU";
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+let playerId=localStorage.getItem("chess_duel_player_id");
+if(!playerId){
+ playerId=crypto.randomUUID();
+ localStorage.setItem("chess_duel_player_id",playerId);
+}
+
+let nickname=localStorage.getItem("chess_duel_nickname")||"";
+let room=null;
+let myColor=null;
+let chess=new Chess();
+let selected=null;
+let legalTargets=[];
+let lastMove=null;
+let channel=null;
+let queueTimer=null;
+let roomPoll=null;
+let waiting=false;
+let gameFinished=false;
+let lastFen="";
+let sendingMove=false;
+let disconnectTimer=null;
+
+const $=id=>document.getElementById(id);
+
+$("nickname").value=nickname;
+renderRecords();
+
+function toast(message){
+ $("toast").textContent=message;
+ $("toast").classList.remove("hidden");
+ setTimeout(()=>$("toast").classList.add("hidden"),2600);
+}
+
+function setHomeStatus(message){
+ $("homeStatus").textContent=message;
+}
+
+function setConnection(message){
+ $("connection").textContent=message;
+}
+
+async function testConnection(){
+ try{
+  const {error}=await db.from("rooms").select("id").limit(1);
+  if(error)throw error;
+  setConnection("● 서버 연결됨");
+ }catch(e){
+  setConnection("연결 확인 필요");
+  console.error(e);
+ }
+}
+testConnection();
+
+function getNickname(){
+ const value=$("nickname").value.trim();
+ if(!value){
+  toast("닉네임을 입력해.");
+  $("nickname").focus();
+  return null;
+ }
+ nickname=value.slice(0,16);
+ localStorage.setItem("chess_duel_nickname",nickname);
+ return nickname;
+}
+
+function showGame(){
+ $("home").classList.add("hidden");
+ $("game").classList.remove("hidden");
+}
+
+function showHome(){
+ $("game").classList.add("hidden");
+ $("home").classList.remove("hidden");
+ renderRecords();
+}
+
+function saveRecord(result,opponent){
+ const list=JSON.parse(localStorage.getItem("chess_duel_records")||"[]");
+ list.unshift({
+  result,
+  opponent,
+  date:new Date().toLocaleString("ko-KR")
+ });
+ localStorage.setItem("chess_duel_records",JSON.stringify(list.slice(0,30)));
+ renderRecords();
+}
+
+function recordRoomResult(){
+ if(!room||!room.winner)return;
+
+ const key="chess_duel_recorded_"+room.id;
+ if(localStorage.getItem(key))return;
+
+ localStorage.setItem(key,"1");
+
+ const opponent=myColor==="white"?room.guest_name:room.host_name;
+
+ if(room.winner==="draw"){
+  saveRecord("무승부",opponent||"상대");
+ }else{
+  saveRecord(room.winner===myColor?"승리":"패배",opponent||"상대");
+ }
+}
+
+function renderRecords(){
+ const list=JSON.parse(localStorage.getItem("chess_duel_records")||"[]");
+ if(!list.length){
+  $("records").textContent="아직 기록이 없어.";
+  return;
+ }
+ $("records").innerHTML=list.map(r=>
+  `<div class="record"><span>${escapeHTML(r.result)} · ${escapeHTML(r.opponent)}</span><span>${escapeHTML(r.date)}</span></div>`
+ ).join("");
+}
+
+function escapeHTML(s){
+ return String(s).replace(/[&<>"']/g,c=>({
+  "&":"&amp;",
+  "<":"&lt;",
+  ">":"&gt;",
+  '"':"&quot;",
+  "'":"&#39;"
+ }[c]));
+}
+
+async function quickMatch(){
+ if(waiting){
+  toast("이미 매칭 대기 중이야.");
+  return;
+ }
+
+ const name=getNickname();
+ if(!name)return;
+
+ waiting=true;
+ setHomeStatus("상대를 찾는 중이야. 잠시 기다려 줘...");
+ toast("퀵매치 대기열에 참가했어.");
+
+ const {data,error}=await db.rpc("quick_match",{
+  p_player_id:playerId,
+  p_nickname:name
+ });
+
+ if(error){
+  waiting=false;
+  setHomeStatus("매칭 오류: "+error.message);
+  toast("퀵매치에 실패했어.");
+  console.error(error);
+  return;
+ }
+
+ if(data&&data.status==="matched"){
+  waiting=false;
+  await enterRoom(data.room);
+  return;
+ }
+
+ roomPoll=setInterval(checkMatchedRoom,1500);
+}
+
+async function checkMatchedRoom(){
+ if(!waiting)return;
+
+ const {data,error}=await db.from("rooms")
+  .select("*")
+  .or(`host_player_id.eq.${playerId},guest_player_id.eq.${playerId}`)
+  .eq("status","playing")
+  .order("created_at",{ascending:false})
+  .limit(1);
+
+ if(error){
+  console.error(error);
+  return;
+ }
+
+ if(data&&data.length){
+  clearInterval(roomPoll);
+  roomPoll=null;
+  waiting=false;
+  await enterRoom(data[0]);
+ }
+}
+
+async function cancelQueue(){
+ waiting=false;
+
+ if(roomPoll){
+  clearInterval(roomPoll);
+  roomPoll=null;
+ }
+
+ await db.rpc("cancel_quick_match",{
+  p_player_id:playerId
+ });
+}
+
+async function createRoom(){
+ const name=getNickname();
+ if(!name)return;
+
+ setHomeStatus("방을 만들고 있어...");
+
+ const {data,error}=await db.rpc("create_private_room",{
+  p_player_id:playerId,
+  p_nickname:name
+ });
+
+ if(error){
+  setHomeStatus("방 생성 오류: "+error.message);
+  console.error(error);
+  return;
+ }
+
+ await enterRoom(data);
+}
+
+async function joinRoom(){
+ const name=getNickname();
+ if(!name)return;
+
+ const code=$("roomCode").value.trim().toUpperCase();
+
+ if(code.length!==6){
+  toast("6자리 방 코드를 입력해.");
+  return;
+ }
+
+ setHomeStatus("방에 참가하는 중...");
+
+ const {data,error}=await db.rpc("join_private_room",{
+  p_room_code:code,
+  p_player_id:playerId,
+  p_nickname:name
+ });
+
+ if(error){
+  setHomeStatus("참가 실패: "+error.message);
+  toast(error.message==="ROOM_NOT_FOUND"?"방을 찾을 수 없어.":"참가할 수 없는 방이야.");
+  console.error(error);
+  return;
+ }
+
+ await enterRoom(data);
+}
+
+async function enterRoom(data){
+ room=data;
+ myColor=room.host_player_id===playerId?"white":"black";
+
+ chess=new Chess();
+
+ if(room.fen){
+  try{
+   chess.load(room.fen);
+  }catch(e){
+   console.error(e);
+  }
+ }
+
+ lastFen=chess.fen();
+ selected=null;
+ legalTargets=[];
+ lastMove=null;
+ gameFinished=room.status==="finished";
+ sendingMove=false;
+
+ showGame();
+
+ $("roomLabel").textContent="방 코드: "+room.room_code;
+ $("whiteName").textContent=room.host_name||"WHITE";
+ $("blackName").textContent=room.guest_name||"BLACK";
+ $("chatMessages").innerHTML="";
+ $("moveHistory").textContent="아직 수가 없어.";
+
+ renderBoard();
+ renderHistory();
+ await loadMessages();
+ subscribeRoom();
+
+ if(room.status==="waiting"){
+  $("gameStatus").textContent="상대방을 기다리는 중...";
+  $("turnStatus").textContent="상대가 방 코드로 참가하면 대국이 시작돼.";
+ }else if(room.status==="finished"){
+  finishDisplay();
+  recordRoomResult();
+ }else{
+  $("gameStatus").textContent="대국이 시작됐어.";
+  updateStatus();
+ }
+}
+
+function subscribeRoom(){
+ if(channel){
+  db.removeChannel(channel);
+  channel=null;
+ }
+
+ if(disconnectTimer){
+  clearTimeout(disconnectTimer);
+  disconnectTimer=null;
+ }
+
+ const opponentId=myColor==="white"
+  ?room.guest_player_id
+  :room.host_player_id;
+
+ channel=db.channel("room-"+room.id,{
+  config:{
+   presence:{
+    key:playerId
+   }
+  }
+ })
+ .on("postgres_changes",{
+  event:"UPDATE",
+  schema:"public",
+  table:"rooms",
+  filter:"id=eq."+room.id
+ },payload=>{
+  if(!payload.new)return;
+  const previousStatus=room?room.status:null;
+  room=payload.new;
+  syncRoom(previousStatus);
+ })
+ .on("postgres_changes",{
+  event:"INSERT",
+  schema:"public",
+  table:"messages",
+  filter:"room_id=eq."+room.id
+ },payload=>{
+  if(payload.new)appendMessage(payload.new);
+ })
+ .on("presence",{
+  event:"leave"
+ },payload=>{
+  if(!payload||payload.key===playerId)return;
+
+  if(disconnectTimer)clearTimeout(disconnectTimer);
+
+  disconnectTimer=setTimeout(async()=>{
+   if(!channel||!room||room.status!=="playing"||gameFinished)return;
+
+   const state=channel.presenceState();
+   const online=Object.values(state)
+    .flat()
+    .some(p=>p.player_id===opponentId);
+
+   if(!online){
+    await finishByDisconnect();
+   }
+  },8000);
+ })
+ .subscribe(async status=>{
+  if(status==="SUBSCRIBED"){
+   setConnection("● 실시간 연결됨");
+
+   const {error}=await channel.track({
+    player_id:playerId,
+    nickname:nickname,
+    color:myColor,
+    online_at:new Date().toISOString()
+   });
+
+   if(error)console.error("Presence 오류:",error);
+  }
+ });
+}
+
+async function finishByDisconnect(){
+ if(!room||room.status!=="playing"||gameFinished)return;
+
+ const update={
+  status:"finished",
+  winner:myColor,
+  finished_at:new Date().toISOString(),
+  updated_at:new Date().toISOString()
+ };
+
+ const {data,error}=await db.from("rooms")
+  .update(update)
+  .eq("id",room.id)
+  .eq("status","playing")
+  .select();
+
+ if(error){
+  console.error("퇴장 처리 오류:",error);
+  return;
+ }
+
+ if(!data||!data.length)return;
+
+ room={...room,...data[0]};
+ gameFinished=true;
+ finishDisplay();
+ recordRoomResult();
+ toast("상대방의 연결이 종료되어 승리했어!");
+}
+
+function syncRoom(previousStatus){
+ $("whiteName").textContent=room.host_name||"WHITE";
+ $("blackName").textContent=room.guest_name||"BLACK";
+
+ if(room.status==="waiting"){
+  $("gameStatus").textContent="상대방을 기다리는 중...";
+  $("turnStatus").textContent="방 코드 "+room.room_code+"을 친구에게 알려줘.";
+  return;
+ }
+
+ if(room.fen&&room.fen!==lastFen){
+  try{
+   chess.load(room.fen);
+   lastFen=room.fen;
+   selected=null;
+   legalTargets=[];
+   renderBoard();
+   renderHistory();
+  }catch(e){
+   console.error(e);
+  }
+ }
+
+ if(room.status==="finished"){
+  if(disconnectTimer){
+   clearTimeout(disconnectTimer);
+   disconnectTimer=null;
+  }
+
+  finishDisplay();
+
+  if(previousStatus==="playing"){
+   recordRoomResult();
+  }
+ }else{
+  updateStatus();
+ }
+}
+
+function updateStatus(){
+ const turn=chess.turn()==="w"?"white":"black";
+ const myTurn=turn===myColor;
+ const turnText=turn==="white"?"백":"흑";
+
+ $("turnStatus").textContent=gameFinished
+  ?"대국 종료"
+  :(myTurn?"네 차례야.":"상대 차례야.")+" 현재 "+turnText+" 차례";
+
+ $("gameStatus").textContent=gameFinished
+  ?"대국 종료"
+  :(myTurn?"네 차례야.":"상대방이 두는 중...");
+
+ $("whiteBar").classList.toggle("active",turn==="white"&&!gameFinished);
+ $("blackBar").classList.toggle("active",turn==="black"&&!gameFinished);
+
+ $("whiteTurn").textContent=turn==="white"&&!gameFinished?"● 진행 중":"";
+ $("blackTurn").textContent=turn==="black"&&!gameFinished?"● 진행 중":"";
+
+ renderHistory();
+}
+
+function renderHistory(){
+ const history=chess.history();
+
+ if(!history.length){
+  $("moveHistory").textContent="아직 수가 없어.";
+  return;
+ }
+
+ let out=[];
+
+ for(let i=0;i<history.length;i+=2){
+  out.push(`${Math.floor(i/2)+1}. ${history[i]} ${history[i+1]||""}`);
+ }
+
+ $("moveHistory").textContent=out.join("\n");
+}
+
+function renderBoard(){
+ const board=$("board");
+ board.innerHTML="";
+
+ const rows=myColor==="white"
+  ?[0,1,2,3,4,5,6,7]
+  :[7,6,5,4,3,2,1,0];
+
+ const cols=myColor==="white"
+  ?[0,1,2,3,4,5,6,7]
+  :[7,6,5,4,3,2,1,0];
+
+ const symbols={
+  wp:"♙",wr:"♖",wn:"♘",wb:"♗",wq:"♕",wk:"♔",
+  bp:"♟",br:"♜",bn:"♞",bb:"♝",bq:"♛",bk:"♚"
+ };
+
+ const targets=legalTargets.map(m=>m.to);
+
+ for(const r of rows){
+  for(const c of cols){
+   const file="abcdefgh"[c];
+   const rank=8-r;
+   const square=file+rank;
+   const piece=chess.get(square);
+
+   const cell=document.createElement("div");
+   cell.className="square "+((r+c)%2===0?"light":"dark");
+   cell.dataset.square=square;
+
+   if(selected===square)cell.classList.add("selected");
+   if(lastMove&&(lastMove.from===square||lastMove.to===square)){
+    cell.classList.add("lastmove");
+   }
+
+   if(targets.includes(square)){
+    cell.classList.add(piece?"capture":"target");
+   }
+
+   if(piece){
+    const span=document.createElement("span");
+    span.className="piece "+(piece.color==="w"?"white-piece":"black-piece");
+    span.textContent=symbols[piece.color+piece.type];
+
+    const ownColor=myColor==="white"?"w":"b";
+
+    span.draggable=piece.color===ownColor&&
+     room&&room.status==="playing"&&
+     !gameFinished&&!sendingMove;
+
+    span.addEventListener("dragstart",e=>{
+     if(!span.draggable){
+      e.preventDefault();
+      return;
+     }
+
+     if(chess.turn()!==ownColor){
+      e.preventDefault();
+      return;
+     }
+
+     selected=square;
+     legalTargets=chess.moves({
+      square,
+      verbose:true
+     });
+
+     e.dataTransfer.setData("text/plain",square);
+     e.dataTransfer.effectAllowed="move";
+
+     const targetsNow=legalTargets.map(m=>m.to);
+
+     board.querySelectorAll(".square").forEach(el=>{
+      const targetSquare=el.dataset.square;
+      const targetPiece=chess.get(targetSquare);
+
+      if(targetSquare===square){
+       el.classList.add("selected");
+      }
+
+      if(targetsNow.includes(targetSquare)){
+       el.classList.add(targetPiece?"capture":"target");
+      }
+     });
+    });
+
+    span.addEventListener("dragend",()=>{
+     if(!sendingMove){
+      selected=null;
+      legalTargets=[];
+      renderBoard();
+     }
+    });
+
+    cell.appendChild(span);
+   }
+
+   cell.addEventListener("dragover",e=>{
+    if(selected&&legalTargets.some(m=>m.to===square)){
+     e.preventDefault();
+     e.dataTransfer.dropEffect="move";
+    }
+   });
+
+   cell.addEventListener("drop",e=>{
+    e.preventDefault();
+
+    const from=e.dataTransfer.getData("text/plain");
+
+    if(from&&legalTargets.some(m=>m.to===square)){
+     makeMove(from,square);
+    }
+   });
+
+   cell.onclick=()=>clickSquare(square);
+   board.appendChild(cell);
+  }
+ }
+}
+
+function clickSquare(square){
+ if(!room||room.status!=="playing"||gameFinished||sendingMove)return;
+
+ if(chess.turn()!==(myColor==="white"?"w":"b"))return;
+
+ const piece=chess.get(square);
+
+ if(selected&&legalTargets.some(m=>m.to===square)){
+  makeMove(selected,square);
+  return;
+ }
+
+ if(piece&&piece.color===(myColor==="white"?"w":"b")){
+  selected=square;
+  legalTargets=chess.moves({
+   square,
+   verbose:true
+  });
+ }else{
+  selected=null;
+  legalTargets=[];
+ }
+
+ renderBoard();
+}
+
+async function makeMove(from,to){
+ if(sendingMove||gameFinished||!room||room.status!=="playing")return;
+
+ const oldFen=chess.fen();
+ let move;
+
+ try{
+  const piece=chess.get(from);
+  const promotion=piece&&piece.type==="p"&&
+   (to.endsWith("8")||to.endsWith("1"))?"q":undefined;
+
+  move=chess.move({
+   from,
+   to,
+   promotion
+  });
+ }catch(e){
+  move=null;
+ }
+
+ if(!move)return;
+
+ sendingMove=true;
+ selected=null;
+ legalTargets=[];
+ lastMove={from,to};
+ renderBoard();
+ renderHistory();
+
+ const fen=chess.fen();
+ const moves=chess.history();
+ const turn=chess.turn()==="w"?"white":"black";
+
+ const update={
+  fen,
+  moves,
+  current_turn:turn,
+  updated_at:new Date().toISOString()
+ };
+
+ const ended=chess.game_over();
+
+ if(ended){
+  update.status="finished";
+  update.finished_at=new Date().toISOString();
+  update.winner=chess.in_checkmate()?myColor:"draw";
+ }
+
+ const {data,error}=await db.from("rooms")
+  .update(update)
+  .eq("id",room.id)
+  .eq("status","playing")
+  .select();
+
+ sendingMove=false;
+
+ if(error||!data||!data.length){
+  chess.load(oldFen);
+  lastFen=oldFen;
+  lastMove=null;
+  gameFinished=false;
+  renderBoard();
+  updateStatus();
+  toast("수 저장 실패. 다시 시도해 줘.");
+  if(error)console.error(error);
+  return;
+ }
+
+ room={...room,...data[0]};
+ lastFen=fen;
+
+ if(ended){
+  gameFinished=true;
+  finishDisplay();
+  recordRoomResult();
+ }else{
+  updateStatus();
+ }
+}
+
+function finishDisplay(){
+ gameFinished=true;
+
+ if(room.winner==="draw"){
+  $("gameStatus").textContent="무승부로 대국이 끝났어.";
+ }else if(room.winner===myColor){
+  $("gameStatus").textContent="승리했어!";
+ }else{
+  $("gameStatus").textContent="패배했어.";
+ }
+
+ $("turnStatus").textContent="대국 종료";
+ $("whiteBar").classList.remove("active");
+ $("blackBar").classList.remove("active");
+ $("whiteTurn").textContent="";
+ $("blackTurn").textContent="";
+}
+
+async function loadMessages(){
+ const {data,error}=await db.from("messages")
+  .select("*")
+  .eq("room_id",room.id)
+  .order("created_at",{ascending:true})
+  .limit(100);
+
+ if(error){
+  console.error(error);
+  return;
+ }
+
+ $("chatMessages").innerHTML="";
+ (data||[]).forEach(appendMessage);
+}
+
+function appendMessage(msg){
+ if(document.querySelector(`[data-message-id="${msg.id}"]`))return;
+
+ const box=document.createElement("div");
+ box.className="chat-msg";
+ box.dataset.messageId=msg.id;
+
+ const time=new Date(msg.created_at).toLocaleTimeString("ko-KR",{
+  hour:"2-digit",
+  minute:"2-digit"
+ });
+
+ box.innerHTML=
+  `<b>${escapeHTML(msg.sender_name)}</b>`+
+  `<span class="chat-time">${time}</span>`+
+  `<div>${escapeHTML(msg.content)}</div>`;
+
+ $("chatMessages").appendChild(box);
+ $("chatMessages").scrollTop=$("chatMessages").scrollHeight;
+}
+
+async function sendMessage(event){
+ event.preventDefault();
+
+ const content=$("chatInput").value.trim();
+
+ if(!content||!room)return;
+
+ if(room.status!=="playing"&&room.status!=="waiting"){
+  toast("대국이 종료됐어.");
+  return;
+ }
+
+ $("chatInput").value="";
+
+ const {error}=await db.from("messages").insert({
+  room_id:room.id,
+  sender_name:nickname,
+  sender_id:playerId,
+  content
+ });
+
+ if(error){
+  toast("메시지를 보내지 못했어.");
+  console.error(error);
+ }
+}
+
+async function copyRoomCode(){
+ if(!room)return;
+
+ try{
+  await navigator.clipboard.writeText(room.room_code);
+  toast("방 코드가 복사됐어.");
+ }catch(e){
+  toast("방 코드: "+room.room_code);
+ }
+}
+
+async function leaveRoom(){
+ if(!confirm("대국방에서 나갈까?"))return;
+
+ if(waiting)await cancelQueue();
+
+ if(roomPoll){
+  clearInterval(roomPoll);
+  roomPoll=null;
+ }
+
+ if(room&&room.status==="playing"&&!gameFinished){
+  const opponentColor=myColor==="white"?"black":"white";
+
+  const update={
+   status:"finished",
+   winner:opponentColor,
+   finished_at:new Date().toISOString(),
+   updated_at:new Date().toISOString()
+  };
+
+  const {data,error}=await db.from("rooms")
+   .update(update)
+   .eq("id",room.id)
+   .eq("status","playing")
+   .select();
+
+  if(error){
+   console.error(error);
+   toast("대국 종료 처리가 실패했어.");
+   return;
+  }
+
+  if(data&&data.length){
+   room={...room,...data[0]};
+   gameFinished=true;
+   recordRoomResult();
+  }
+ }
+
+ if(channel){
+  await db.removeChannel(channel);
+  channel=null;
+ }
+
+ if(disconnectTimer){
+  clearTimeout(disconnectTimer);
+  disconnectTimer=null;
+ }
+
+ room=null;
+ myColor=null;
+ chess=new Chess();
+ selected=null;
+ legalTargets=[];
+ lastMove=null;
+ gameFinished=false;
+ sendingMove=false;
+
+ showHome();
+ setHomeStatus("새 대국을 시작할 수 있어.");
+}
+
+window.addEventListener("beforeunload",()=>{
+ if(channel){
+  db.removeChannel(channel);
+ }
+});
+</script>
+</body>
+</html>
