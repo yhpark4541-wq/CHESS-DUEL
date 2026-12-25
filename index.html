@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>CHESS-DUEL</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
@@ -42,18 +42,19 @@ h3{font-size:15px;color:#b7c5e8;margin:0 0 12px}
 .playerbar.active{outline:2px solid #7186ff}
 .player-name{font-weight:700}
 .turn-label{font-size:12px;color:#a6b6d8}
-.board{width:100%;max-width:620px;aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);border:5px solid #263653;border-radius:5px;overflow:hidden;margin:auto;box-shadow:0 12px 40px #0005}
-.square{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1;cursor:pointer;user-select:none;touch-action:manipulation}
+.board{width:100%;max-width:620px;aspect-ratio:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));border:5px solid #263653;border-radius:5px;overflow:hidden;margin:auto;box-shadow:0 12px 40px #0005;touch-action:none;user-select:none;-webkit-user-select:none}
+.square{position:relative;display:flex;align-items:center;justify-content:center;min-width:0;aspect-ratio:1;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none}
 .light{background:#dce2e8}
 .dark{background:#71869d}
 .square.selected{background:#e9d15d!important}
 .square.lastmove{box-shadow:inset 0 0 0 4px #f4d66b}
 .square.target:after{content:"";position:absolute;width:25%;height:25%;border-radius:50%;background:#172b4c66;pointer-events:none}
 .square.capture:after{content:"";position:absolute;inset:3px;border:5px solid #b84452;border-radius:50%;background:transparent;pointer-events:none}
-.piece{font-size:clamp(26px,6vw,54px);line-height:1;z-index:1;filter:drop-shadow(0 1px 1px #0005);cursor:grab;user-select:none;-webkit-user-drag:element}
+.piece{font-size:clamp(26px,6vw,54px);line-height:1;z-index:1;filter:drop-shadow(0 1px 1px #0005);cursor:grab;user-select:none;-webkit-user-select:none;-webkit-user-drag:none;touch-action:none;pointer-events:auto}
 .piece:active{cursor:grabbing}
 .white-piece{color:#fff;text-shadow:0 1px 3px #26344d,1px 1px 2px #26344d}
 .black-piece{color:#172033;text-shadow:0 1px 1px #fff5}
+.drag-ghost{position:fixed;z-index:9999;pointer-events:none;font-size:clamp(36px,11vw,62px);line-height:1;filter:drop-shadow(0 5px 5px #0008);transform:translate(-50%,-50%);opacity:.94}
 .board-footer{display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:10px}
 .side{display:flex;flex-direction:column;gap:15px}
 .chat-box{height:260px;overflow:auto;background:#0b1427;border:1px solid #253653;border-radius:10px;padding:10px}
@@ -65,15 +66,25 @@ h3{font-size:15px;color:#b7c5e8;margin:0 0 12px}
 .chat-form button{padding:10px 13px}
 .history{max-height:170px;overflow:auto;color:#aab8d6;font-size:12px;line-height:1.8;white-space:pre-wrap}
 .status{padding:11px;background:#172540;border-radius:9px;color:#b9c8ed;font-size:13px;line-height:1.5}
-.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#263653;color:white;padding:12px 20px;border-radius:10px;z-index:20;box-shadow:0 5px 25px #0007;font-size:13px}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#263653;color:white;padding:12px 20px;border-radius:10px;z-index:20;box-shadow:0 5px 25px #0007;font-size:13px;max-width:90%;text-align:center}
 .record{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #263653;font-size:13px;gap:10px}
 @media(max-width:780px){
-.app{padding:14px}
-#game{grid-template-columns:1fr}
-#home{margin:25px auto}
+.app{padding:12px}
+header{margin-bottom:18px}
+#game{grid-template-columns:minmax(0,1fr);gap:14px}
+#home{margin:20px auto}
 .side{display:grid;grid-template-columns:1fr}
-.board{border-width:3px}
+.board{width:100%;max-width:min(620px,100%);border-width:3px}
 .piece{font-size:clamp(25px,10vw,48px)}
+.panel{padding:17px}
+.game-top{margin-bottom:10px}
+.board-footer{margin-top:10px}
+}
+@media(max-width:380px){
+.app{padding:8px}
+.panel{padding:14px}
+.piece{font-size:clamp(23px,9.5vw,38px)}
+.board{border-width:2px}
 }
 </style>
 </head>
@@ -181,11 +192,14 @@ let gameFinished=false;
 let lastFen="";
 let sendingMove=false;
 let disconnectTimer=null;
+let pointerDrag=null;
+let suppressBoardClick=false;
 
 const $=id=>document.getElementById(id);
 
 $("nickname").value=nickname;
 renderRecords();
+setupPointerControls();
 
 function toast(message){
  $("toast").textContent=message;
@@ -569,12 +583,37 @@ function syncRoom(previousStatus){
  }
 
  if(room.fen&&room.fen!==lastFen){
+  let animation=null;
+
+  const incomingMoves=Array.isArray(room.moves)?room.moves:[];
+  const oldHistory=chess.history();
+
+  if(incomingMoves.length>oldHistory.length){
+   try{
+    const preview=new Chess(chess.fen());
+    const nextMove=preview.move(incomingMoves[oldHistory.length]);
+
+    if(nextMove){
+     const source=document.querySelector(`.square[data-square="${nextMove.from}"] .piece`);
+     if(source){
+      animation={
+       from:nextMove.from,
+       to:nextMove.to,
+       sourceRect:source.getBoundingClientRect()
+      };
+     }
+    }
+   }catch(e){
+    animation=null;
+   }
+  }
+
   try{
    chess.load(room.fen);
    lastFen=room.fen;
    selected=null;
    legalTargets=[];
-   renderBoard();
+   renderBoard(animation);
    renderHistory();
   }catch(e){
    console.error(e);
@@ -636,7 +675,34 @@ function renderHistory(){
  $("moveHistory").textContent=out.join("\n");
 }
 
-function renderBoard(){
+function animatePiece(from,to,sourceRect){
+ if(!sourceRect)return;
+
+ const destination=document.querySelector(`.square[data-square="${to}"] .piece`);
+ if(!destination)return;
+
+ const targetRect=destination.getBoundingClientRect();
+ const dx=sourceRect.left-targetRect.left;
+ const dy=sourceRect.top-targetRect.top;
+
+ if(!Number.isFinite(dx)||!Number.isFinite(dy))return;
+
+ destination.animate([
+  {
+   transform:`translate(${dx}px,${dy}px)`,
+   offset:0
+  },
+  {
+   transform:"translate(0,0)",
+   offset:1
+  }
+ ],{
+  duration:190,
+  easing:"cubic-bezier(.2,.75,.25,1)"
+ });
+}
+
+function renderBoard(animation=null){
  const board=$("board");
  board.innerHTML="";
 
@@ -682,67 +748,18 @@ function renderBoard(){
 
     const ownColor=myColor==="white"?"w":"b";
 
-    span.draggable=piece.color===ownColor&&
-     room&&room.status==="playing"&&
-     !gameFinished&&!sendingMove;
-
-    span.addEventListener("dragstart",e=>{
-     if(!span.draggable){
-      e.preventDefault();
-      return;
-     }
-
-     if(chess.turn()!==ownColor){
-      e.preventDefault();
-      return;
-     }
-
-     selected=square;
-     legalTargets=chess.moves({
-      square,
-      verbose:true
-     });
-
-     e.dataTransfer.setData("text/plain",square);
-     e.dataTransfer.effectAllowed="move";
-
-     const targetsNow=legalTargets.map(m=>m.to);
-
-     board.querySelectorAll(".square").forEach(el=>{
-      const targetSquare=el.dataset.square;
-      const targetPiece=chess.get(targetSquare);
-
-      if(targetSquare===square){
-       el.classList.add("selected");
-      }
-
-      if(targetsNow.includes(targetSquare)){
-       el.classList.add(targetPiece?"capture":"target");
-      }
-     });
-    });
-
-    span.addEventListener("dragend",()=>{
-     if(!sendingMove){
-      selected=null;
-      legalTargets=[];
-      renderBoard();
-     }
-    });
+    span.draggable=false;
+    span.dataset.square=square;
 
     cell.appendChild(span);
    }
 
    cell.addEventListener("dragover",e=>{
-    if(selected&&legalTargets.some(m=>m.to===square)){
-     e.preventDefault();
-     e.dataTransfer.dropEffect="move";
-    }
+    e.preventDefault();
    });
 
    cell.addEventListener("drop",e=>{
     e.preventDefault();
-
     const from=e.dataTransfer.getData("text/plain");
 
     if(from&&legalTargets.some(m=>m.to===square)){
@@ -750,10 +767,128 @@ function renderBoard(){
     }
    });
 
-   cell.onclick=()=>clickSquare(square);
+   cell.onclick=()=>{
+    if(suppressBoardClick){
+     suppressBoardClick=false;
+     return;
+    }
+    clickSquare(square);
+   };
+
    board.appendChild(cell);
   }
  }
+
+ if(animation){
+  requestAnimationFrame(()=>{
+   animatePiece(animation.from,animation.to,animation.sourceRect);
+  });
+ }
+}
+
+function setupPointerControls(){
+ const board=$("board");
+
+ board.addEventListener("pointerdown",e=>{
+  const pieceElement=e.target.closest(".piece");
+  if(!pieceElement)return;
+
+  if(!room||room.status!=="playing"||gameFinished||sendingMove)return;
+
+  const square=pieceElement.dataset.square;
+  const piece=chess.get(square);
+  const ownColor=myColor==="white"?"w":"b";
+
+  if(!piece||piece.color!==ownColor||chess.turn()!==ownColor)return;
+
+  e.preventDefault();
+
+  const rect=pieceElement.getBoundingClientRect();
+  const ghost=pieceElement.cloneNode(true);
+
+  ghost.classList.add("drag-ghost");
+  ghost.style.left=e.clientX+"px";
+  ghost.style.top=e.clientY+"px";
+  document.body.appendChild(ghost);
+
+  selected=square;
+  legalTargets=chess.moves({
+   square,
+   verbose:true
+  });
+
+  pointerDrag={
+   pointerId:e.pointerId,
+   from:square,
+   startX:e.clientX,
+   startY:e.clientY,
+   moved:false,
+   ghost
+  };
+
+  renderBoard();
+  pieceElement.style.opacity="0";
+  ghost.style.left=e.clientX+"px";
+  ghost.style.top=e.clientY+"px";
+ });
+
+ document.addEventListener("pointermove",e=>{
+  if(!pointerDrag||e.pointerId!==pointerDrag.pointerId)return;
+
+  e.preventDefault();
+
+  const dx=e.clientX-pointerDrag.startX;
+  const dy=e.clientY-pointerDrag.startY;
+
+  if(Math.hypot(dx,dy)>6){
+   pointerDrag.moved=true;
+  }
+
+  pointerDrag.ghost.style.left=e.clientX+"px";
+  pointerDrag.ghost.style.top=e.clientY+"px";
+ },{passive:false});
+
+ document.addEventListener("pointerup",e=>{
+  if(!pointerDrag||e.pointerId!==pointerDrag.pointerId)return;
+
+  const drag=pointerDrag;
+  pointerDrag=null;
+
+  if(drag.ghost)drag.ghost.remove();
+
+  suppressBoardClick=true;
+  setTimeout(()=>{suppressBoardClick=false},80);
+
+  const targetElement=document.elementFromPoint(e.clientX,e.clientY);
+  const targetCell=targetElement?targetElement.closest(".square"):null;
+  const targetSquare=targetCell?targetCell.dataset.square:null;
+
+  if(drag.moved&&targetSquare&&legalTargets.some(m=>m.to===targetSquare)){
+   makeMove(drag.from,targetSquare);
+   return;
+  }
+
+  if(!drag.moved){
+   selected=null;
+   legalTargets=[];
+   clickSquare(drag.from);
+   return;
+  }
+
+  selected=null;
+  legalTargets=[];
+  renderBoard();
+ });
+
+ document.addEventListener("pointercancel",()=>{
+  if(!pointerDrag)return;
+
+  if(pointerDrag.ghost)pointerDrag.ghost.remove();
+  pointerDrag=null;
+  selected=null;
+  legalTargets=[];
+  renderBoard();
+ });
 }
 
 function clickSquare(square){
@@ -786,6 +921,9 @@ async function makeMove(from,to){
  if(sendingMove||gameFinished||!room||room.status!=="playing")return;
 
  const oldFen=chess.fen();
+ const sourceElement=document.querySelector(`.square[data-square="${from}"] .piece`);
+ const sourceRect=sourceElement?sourceElement.getBoundingClientRect():null;
+
  let move;
 
  try{
@@ -808,7 +946,9 @@ async function makeMove(from,to){
  selected=null;
  legalTargets=[];
  lastMove={from,to};
- renderBoard();
+
+ const animation={from,to,sourceRect};
+ renderBoard(animation);
  renderHistory();
 
  const fen=chess.fen();
@@ -1003,6 +1143,11 @@ async function leaveRoom(){
   clearTimeout(disconnectTimer);
   disconnectTimer=null;
  }
+
+ if(pointerDrag&&pointerDrag.ghost){
+  pointerDrag.ghost.remove();
+ }
+ pointerDrag=null;
 
  room=null;
  myColor=null;
